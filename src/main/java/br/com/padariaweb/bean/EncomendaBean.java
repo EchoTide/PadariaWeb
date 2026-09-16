@@ -1,16 +1,21 @@
 package br.com.padariaweb.bean;
 
 import java.io.Serializable;
+import java.math.BigDecimal;
+import java.util.Date;
 import java.util.List;
 
+import javax.annotation.PostConstruct;
 import javax.faces.bean.ManagedBean;
 import javax.faces.bean.ManagedProperty;
 import javax.faces.bean.ViewScoped;
 
 import org.primefaces.context.RequestContext;
 
+import br.com.padariaweb.entity.Cliente;
 import br.com.padariaweb.entity.Encomenda;
 import br.com.padariaweb.exception.ValidacaoException;
+import br.com.padariaweb.service.IClienteService;
 import br.com.padariaweb.service.IEncomendaService;
 import br.com.padariaweb.util.AbstractView;
 import lombok.Getter;
@@ -22,21 +27,32 @@ public class EncomendaBean extends AbstractView implements Serializable {
 
 	private static final long serialVersionUID = -5954041217952634247L;
 
-	@ManagedProperty("#{encomendaService}")
-	private @Setter IEncomendaService encomendaService;
+    @ManagedProperty("#{encomendaService}")
+    private @Setter IEncomendaService encomendaService;
 
-	private @Getter @Setter List<Encomenda> encomendas;
+    @ManagedProperty("#{clienteService}")
+    private @Setter IClienteService clienteService;
 
-	private @Getter @Setter Encomenda filtro;
+    private @Getter @Setter List<Encomenda> encomendas;
+    private @Getter @Setter Encomenda filtro;
+    private @Getter @Setter Encomenda encomendaSelecionada;
+    private @Getter @Setter Date dtInicial;
+    private @Getter @Setter Date dtFinal;
+    private @Getter @Setter List<Cliente> clientes;
 
-	private @Getter @Setter Encomenda encomendaSelecionada;
+    @PostConstruct
+    public void init() {
+        filtro = new Encomenda();
+        encomendaSelecionada = new Encomenda();
 
-	/* Informações do Usuário Logado */
+        clientes = clienteService.pesquisarCliente(
+            new Cliente(), null, 500
+        );
 
-//	@SuppressWarnings("unused")
-//	private static final String URL_PAGINA = "/pages/admin/encomenda/listar";
-//	private static final String URL_PAGINA_INCLUIR = "/pages/admin/encomenda/incluir";
-
+        pesquisar();
+    }
+	
+	
 	public void limpar() {
 		filtro = new Encomenda();
 		encomendaSelecionada = new Encomenda();
@@ -44,15 +60,32 @@ public class EncomendaBean extends AbstractView implements Serializable {
 	}
 
 	public void pesquisar() {
-		encomendas = encomendaService.pesquisarEncomenda(filtro, null, 500);
+		encomendas = encomendaService.pesquisarEncomenda(filtro, dtInicial, dtFinal, null, 500);
 	}
 
-	// Exclui encomenda PERMANENTEMENTE
-	public void remover() throws ValidacaoException {
+	public void cancelarEncomenda() throws ValidacaoException {
 		RequestContext context = RequestContext.getCurrentInstance();
-		encomendaService.excluir(encomendaSelecionada);
-		context.addCallbackParam("retorno", "ok");
+		
+		encomendaService.cancelarEncomenda(encomendaSelecionada);
+		
+		context.addCallbackParam("retorno", "ok"); 
+	}
+	
+	public BigDecimal calcularSaldo(Encomenda encomenda) {
 
+	    if (encomenda == null) {
+	        return BigDecimal.ZERO;
+	    }
+
+	    BigDecimal valorTotal = encomenda.getValorTotal() != null
+	            ? encomenda.getValorTotal()
+	            : BigDecimal.ZERO;
+
+	    BigDecimal valorEntrada = encomenda.getValorEntrada() != null
+	            ? encomenda.getValorEntrada()
+	            : BigDecimal.ZERO;
+
+	    return valorTotal.subtract(valorEntrada);
 	}
 
 }

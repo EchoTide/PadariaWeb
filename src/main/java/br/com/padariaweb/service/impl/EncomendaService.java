@@ -1,6 +1,7 @@
 package br.com.padariaweb.service.impl;
 
 import java.math.BigDecimal;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.com.padariaweb.dao.IEncomendaDao;
+import br.com.padariaweb.dao.IVendaDao;
 import br.com.padariaweb.entity.Encomenda;
 import br.com.padariaweb.entity.EncomendaProduto;
 import br.com.padariaweb.entity.FormaPagamento;
@@ -47,9 +49,21 @@ public class EncomendaService extends GenericoCRUDManager<Encomenda, Long> imple
 	}
 
 	@Override
-	public List<Encomenda> pesquisarEncomenda(Encomenda filtro, Integer first, Integer maxPerPage) {
+	public List<Encomenda> pesquisarEncomenda(Encomenda filtro, Date dtInicial, Date dtFinal, Integer first,
+			Integer maxPerPage) {
 
-		return encomendaDao.pesquisarEncomenda(filtro, first, maxPerPage);
+		if (dtFinal != null) {
+			Calendar calendar = Calendar.getInstance();
+			calendar.setTime(dtFinal);
+			calendar.set(Calendar.HOUR_OF_DAY, 23);
+			calendar.set(Calendar.MINUTE, 59);
+			calendar.set(Calendar.SECOND, 59);
+			calendar.set(Calendar.MILLISECOND, 999);
+
+			dtFinal = calendar.getTime();
+		}
+
+		return encomendaDao.pesquisarEncomenda(filtro, dtInicial, dtFinal, first, maxPerPage);
 	}
 
 	public void salvar(Encomenda encomenda) throws ValidacaoException {
@@ -166,8 +180,43 @@ public class EncomendaService extends GenericoCRUDManager<Encomenda, Long> imple
 		formaPagamentoService.salvar(pagamentoEntrada);
 	}
 
-	public void inativarEncomenda(Encomenda encomendaInativar) {
-		encomendaDao.save(encomendaInativar);
+	@Transactional(rollbackFor = Exception.class)
+	public void cancelarEncomenda(Encomenda encomenda) throws ValidacaoException {
+
+		if (encomenda == null || encomenda.getSqEncomenda() == null) {
+			throw new ValidacaoException("Encomenda inválida!");
+		}
+
+		if ("ENTREGUE".equals(encomenda.getStatus())) {
+			throw new ValidacaoException("Encomenda entregue não pode ser cancelada!");
+		}
+
+		if ("CANCELADA".equals(encomenda.getStatus())) {
+			throw new ValidacaoException("Encomenda já está cancelada!");
+		}
+
+		VendaEncomenda filtro = new VendaEncomenda();
+		filtro.setEncomenda(encomenda);
+		List<VendaEncomenda> vendasEncomenda = vendaEncomendaService.pesquisarVendaEncomenda(filtro, null, 500);
+
+		if (vendasEncomenda == null || vendasEncomenda.isEmpty()) {
+			throw new ValidacaoException("Não foi encontrada uma venda vinculada a esta encomenda.");
+		}
+
+		VendaEncomenda vendaEncomenda = vendasEncomenda.getFirst();
+
+		Venda venda = vendaEncomenda.getVenda();
+		
+		if (venda == null || venda.getSqVenda() == null) {
+			throw new ValidacaoException("Não foi encontrada uma venda vinculada a esta encomenda.");
+		}
+		
+		venda.setStatus("CANCELADA");
+
+		encomenda.setStatus("CANCELADA");
+
+		encomendaDao.update(encomenda);
+		vendaService.salvar(venda);
 
 	}
 
